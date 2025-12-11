@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FileDeck — Visual File Organizer & Tagging</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--muted:#6b7280;--accent:#2563eb;--glass:rgba(255,255,255,0.7)}
+    [data-theme="dark"]{--bg:#0b1020;--card:#0f1724;--muted:#9ca3af;--accent:#60a5fa;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial; background:var(--bg); color:var(--muted)}
+    .app{display:grid;grid-template-columns:240px 1fr;gap:18px;padding:18px}
+    header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:10px;background:var(--card);box-shadow:0 6px 18px rgba(2,6,23,0.06)}
+    h1{margin:0;font-size:18px;color:var(--accent)}
+
+    .sidebar{background:var(--card);padding:12px;border-radius:10px;height:calc(100vh - 120px);overflow:auto}
+    .main{padding:12px;border-radius:10px;background:linear-gradient(180deg,var(--glass),transparent);height:calc(100vh - 120px);overflow:auto}
+
+    .uploader{display:flex;gap:12px;align-items:center}
+    .dropzone{flex:1;padding:16px;border:2px dashed #cbd5e1;border-radius:8px;text-align:center;color:var(--muted);background:transparent}
+    .btn{padding:8px 12px;border-radius:8px;background:var(--accent);color:white;border:none;cursor:pointer}
+    .small{padding:6px 8px;font-size:13px}
+
+    .controls{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+    .search{flex:1;padding:8px;border-radius:8px;border:1px solid #e6eef8}
+
+    .views{display:flex;gap:8px}
+    .files-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+    .file-card{background:var(--card);padding:10px;border-radius:8px;display:flex;flex-direction:column;gap:8px;align-items:stretch;border:1px solid rgba(0,0,0,0.04)}
+    .thumb{height:100px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#eef2ff;overflow:hidden}
+    .thumb img{max-width:100%;max-height:100%}
+    .meta{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+    .tag{background:#eef2ff;padding:4px 6px;border-radius:6px;font-size:12px;color:var(--accent)}
+    .tags{display:flex;gap:6px;flex-wrap:wrap}
+
+    .folder-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    .folder{padding:8px;border-radius:6px;cursor:pointer}
+    .folder.active{background:linear-gradient(90deg,#eef2ff,#fff)}
+
+    .list-view .files-grid{display:block}
+    .list-row{display:flex;gap:12px;padding:8px;align-items:center;border-bottom:1px dashed rgba(0,0,0,0.03)}
+
+    .preview-modal{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:flex;align-items:center;justify-content:center;padding:20px}
+    .preview-box{width:90%;max-width:1000px;background:var(--card);padding:12px;border-radius:8px}
+
+    .chip{background:rgba(0,0,0,0.06);padding:6px;border-radius:6px;font-size:12px}
+
+    footer{grid-column:1/-1;text-align:right;color:var(--muted);font-size:13px;padding-top:8px}
+
+     (max-width:900px){.app{grid-template-columns:1fr} .sidebar{height:auto}} 
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <h1>📁 FileDeck — Visual File Organizer</h1>
+      <div style="display:flex;gap:8px;align-items:center">
+        <label style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" id="darkToggle"> Dark
+        </label>
+        <button class="btn small" id="exportBtn">Export JSON</button>
+        <button class="btn small" id="clearBtn">Clear</button>
+      </div>
+    </header>
+
+    <aside class="sidebar">
+      <div>
+        <strong>Upload / Drop files</strong>
+        <div class="uploader" style="margin-top:8px">
+          <input id="fileInput" type="file" multiple style="display:none">
+          <div class="dropzone" id="dropzone">Drag & drop files here or <button class="btn small" id="pickBtn">Choose</button></div>
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <input id="newFolderName" placeholder="New folder name" style="flex:1;padding:8px;border-radius:6px;border:1px solid #e6eef8">
+          <button class="btn small" id="createFolder">Create</button>
+        </div>
+      </div>
+
+      <div style="margin-top:16px">
+        <strong>Folders</strong>
+        <div class="folder-list" id="folders"></div>
+      </div>
+
+      <div style="margin-top:16px">
+        <strong>Tags (click to filter)</strong>
+        <div id="tagCloud" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
+      </div>
+
+    </aside>
+
+    <main class="main">
+      <div class="controls">
+        <input class="search" id="search" placeholder="Search files by name or tag...">
+        <div class="views">
+          <button class="btn small" id="gridView">Grid</button>
+          <button class="btn small" id="listView">List</button>
+        </div>
+      </div>
+
+      <div id="filesArea" class="files-grid"></div>
+
+    </main>
+
+    <footer>
+      Built for demo — drag images/PDFs/docs to try previews. Files are stored in localStorage (demo only).
+    </footer>
+  </div>
+
+  <!-- Preview modal -->
+  <div id="preview" style="display:none" class="preview-modal">
+    <div class="preview-box">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong id="pvName"></strong> <span id="pvType" class="chip"></span></div>
+        <div><button class="btn small" id="closePreview">Close</button></div>
+      </div>
+      <div id="pvContent" style="margin-top:12px"></div>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <input id="pvTags" placeholder="add tag and press Enter" style="padding:8px;border-radius:6px;border:1px solid #e6eef8">
+        <button class="btn small" id="saveTags">Save Tags</button>
+        <button class="btn small" id="downloadFile">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Simple in-memory + localStorage file manager
+    const state = {
+      files: JSON.parse(localStorage.getItem('filedeck_files')||'[]'),
+      folders: JSON.parse(localStorage.getItem('filedeck_folders')||'["All"]'),
+      activeFolder: localStorage.getItem('filedeck_activeFolder') || 'All',
+      viewMode: 'grid',
+      filterTag: null
+    }
+
+    const els = {
+      dropzone: document.getElementById('dropzone'),
+      pickBtn: document.getElementById('pickBtn'),
+      fileInput: document.getElementById('fileInput'),
+      filesArea: document.getElementById('filesArea'),
+      search: document.getElementById('search'),
+      gridView: document.getElementById('gridView'),
+      listView: document.getElementById('listView'),
+      foldersEl: document.getElementById('folders'),
+      createFolder: document.getElementById('createFolder'),
+      newFolderName: document.getElementById('newFolderName'),
+      tagCloud: document.getElementById('tagCloud'),
+      preview: document.getElementById('preview'),
+      pvContent: document.getElementById('pvContent'),
+      pvName: document.getElementById('pvName'),
+      pvType: document.getElementById('pvType'),
+      pvTags: document.getElementById('pvTags'),
+      saveTagsBtn: document.getElementById('saveTags'),
+      closePreview: document.getElementById('closePreview'),
+      downloadFile: document.getElementById('downloadFile'),
+      darkToggle: document.getElementById('darkToggle'),
+      exportBtn: document.getElementById('exportBtn'),
+      clearBtn: document.getElementById('clearBtn')
+    }
+
+    // Helpers
+    const saveState = () => {
+      localStorage.setItem('filedeck_files', JSON.stringify(state.files));
+      localStorage.setItem('filedeck_folders', JSON.stringify(state.folders));
+      localStorage.setItem('filedeck_activeFolder', state.activeFolder);
+    }
+
+    function fileToDataURL(file){
+      return new Promise((res,rej)=>{
+        const reader = new FileReader();
+        reader.onload = e=>res(e.target.result);
+        reader.onerror = rej;
+        reader.readAsDataURL(file);
+      })
+    }
+
+    async function handleFilesList(fileList){
+      for(const f of fileList){
+        const id
